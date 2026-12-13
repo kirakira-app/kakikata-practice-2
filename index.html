@@ -1,0 +1,1613 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>書き方作品展 お手本なぞり練習</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Klee+One:wght@400;600&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-app: #f3f6f4;
+    --bg-panel: #ffffff;
+    --border-panel: #d5e0da;
+    --paper-bg: #fffef9;
+    --grid-border: #3b4d43;
+    --grid-sub: #9cb5a8;
+    --text-main: #1f2d27;
+    --text-muted: #5a6e65;
+    --primary: #1b7a56;
+    --primary-hover: #145e42;
+    --primary-light: #e5f5ee;
+    --accent: #d96b27;
+    --danger: #c93b3b;
+    --danger-light: #fdeeee;
+    --shadow-sm: 0 2px 6px rgba(20, 40, 30, 0.06);
+    --shadow-md: 0 6px 20px rgba(20, 40, 30, 0.12);
+    --font-ui: "UD Digi Kyokasho N-R", "UD デジタル 教科書体 N-R", "Zen Maru Gothic", "Hiragino Maru Gothic ProN", sans-serif;
+    --font-klee: "UD Digi Kyokasho N-R", "UD デジタル 教科書体 N-R", "Klee One", "YuKyokasho", "Hiragino Mincho ProN", serif;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background-color: var(--bg-app);
+    color: var(--text-main);
+    font-family: var(--font-ui);
+  }
+
+  /* メインレイアウト：横画面・PCでスクロール不要の1画面設計 */
+  .app-container {
+    display: flex;
+    flex-direction: row;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    padding: 8px 12px;
+    gap: 12px;
+  }
+
+  /* 左側：原稿用紙エリア（縦書き4列×9行） */
+  .sheet-viewport {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #e6ece9;
+    border-radius: 16px;
+    padding: 8px;
+    box-shadow: inset 0 2px 6px rgba(0,0,0,0.05);
+    overflow: hidden;
+    position: relative;
+  }
+
+  .paper-sheet {
+    background: var(--paper-bg);
+    border: 3px solid var(--grid-border);
+    box-shadow: var(--shadow-md);
+    border-radius: 4px;
+    padding: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+
+  /* 4列×9行の縦書きグリッド（右から1列目〜左へ4列目） */
+  .writing-grid {
+    display: grid;
+    grid-template-columns: repeat(4, var(--cell-size, 64px));
+    grid-template-rows: repeat(9, var(--cell-size, 64px));
+    border-top: 2px solid var(--grid-border);
+    border-left: 2px solid var(--grid-border);
+    background-color: var(--paper-bg);
+  }
+
+  .grid-cell {
+    position: relative;
+    width: var(--cell-size, 64px);
+    height: var(--cell-size, 64px);
+    border-right: 2px solid var(--grid-border);
+    border-bottom: 2px solid var(--grid-border);
+    background-color: var(--paper-bg);
+    transition: background-color 0.15s ease;
+  }
+
+  .grid-cell.is-active-cell {
+    background-color: #f2fbf6;
+    box-shadow: inset 0 0 0 2.5px var(--primary);
+  }
+
+  .grid-cell.is-blank {
+    background-color: #faf9f4;
+  }
+
+  /* 4分割補助線（十字の点線） */
+  .cell-crosshair {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1;
+    transition: opacity 0.2s ease;
+  }
+  .cell-crosshair::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 0;
+    right: 0;
+    border-top: 1.5px dashed var(--grid-sub);
+    transform: translateY(-50%);
+  }
+  .cell-crosshair::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    border-left: 1.5px dashed var(--grid-sub);
+    transform: translateX(-50%);
+  }
+  .hide-crosshair .cell-crosshair {
+    opacity: 0;
+  }
+
+  /* 下層：お手本＆書き順SVGガイドレイヤー */
+  .guide-layer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  /* 上層：手書き描画Canvasレイヤー */
+  .draw-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 3;
+    touch-action: none;
+    cursor: crosshair;
+  }
+
+  /* 各マスの右上：拡大練習ボタン（任意で開くボタン） */
+  .zoom-btn {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    z-index: 4;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    border: 1px solid rgba(27, 122, 86, 0.35);
+    background: rgba(255, 255, 255, 0.9);
+    color: var(--primary);
+    font-size: 11px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    transition: transform 0.1s, background-color 0.15s;
+  }
+  .zoom-btn:hover, .zoom-btn:active {
+    background: var(--primary);
+    color: #fff;
+    transform: scale(1.08);
+  }
+  .hide-zoom-btns .zoom-btn {
+    display: none;
+  }
+
+  /* 列番号ラベル（上部ガイド） */
+  .col-header-badge {
+    position: absolute;
+    top: -18px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 10px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    font-weight: 700;
+  }
+
+  /* 右側：コントロールパネル */
+  .control-sidebar {
+    width: 310px;
+    min-width: 280px;
+    max-width: 340px;
+    height: 100%;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-panel);
+    border-radius: 16px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+    box-shadow: var(--shadow-sm);
+    overflow-y: auto;
+  }
+
+  .app-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 2px solid var(--primary-light);
+    padding-bottom: 6px;
+  }
+  .app-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--primary);
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .badge-ud {
+    background: var(--primary-light);
+    color: var(--primary);
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 99px;
+    font-weight: 700;
+  }
+
+  .panel-section {
+    background: #f8fbf9;
+    border: 1px solid #e1ebe6;
+    border-radius: 12px;
+    padding: 8px 10px;
+  }
+  .section-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-muted);
+    margin: 0 0 6px 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* ツールボタン群 */
+  .btn-grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .btn-grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+
+  .tool-btn {
+    min-height: 40px;
+    border-radius: 10px;
+    border: 1.5px solid #cbd8d1;
+    background: #ffffff;
+    color: var(--text-main);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 4px 8px;
+    transition: all 0.12s ease;
+  }
+  .tool-btn:active {
+    transform: scale(0.97);
+  }
+  .tool-btn.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(27, 122, 86, 0.25);
+  }
+  .tool-btn.danger {
+    border-color: #eababa;
+    color: var(--danger);
+    background: var(--danger-light);
+  }
+  .tool-btn.danger:hover {
+    background: #fadcdc;
+  }
+
+  /* ペンの太さドット */
+  .pen-dot {
+    display: inline-block;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  /* スライダー */
+  .slider-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 4px;
+  }
+  .slider-row input[type="range"] {
+    flex: 1;
+    accent-color: var(--primary);
+    height: 6px;
+    cursor: pointer;
+  }
+  .slider-val {
+    font-size: 12px;
+    font-weight: 700;
+    min-width: 34px;
+    text-align: right;
+    color: var(--primary);
+  }
+
+  /* 書き順色の凡例 */
+  .stroke-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 6px;
+  }
+  .legend-chip {
+    font-size: 11px;
+    font-weight: 700;
+    color: #fff;
+    padding: 2px 7px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  /* 選択中マスのステータス＆拡大ボタン */
+  .active-cell-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--primary-light);
+    border: 1.5px solid #b5decb;
+    border-radius: 12px;
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .active-char-preview {
+    width: 40px;
+    height: 40px;
+    background: #fff;
+    border: 1.5px solid var(--primary);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-klee);
+    font-size: 24px;
+    font-weight: 600;
+    color: var(--text-main);
+  }
+  .active-char-info {
+    flex: 1;
+    font-size: 12px;
+    line-height: 1.3;
+  }
+  .active-char-info strong {
+    display: block;
+    font-size: 13px;
+    color: var(--primary);
+  }
+  .btn-open-modal {
+    min-height: 40px;
+    padding: 0 12px;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 10px;
+    font-family: var(--font-ui);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(217, 107, 39, 0.3);
+    white-space: nowrap;
+  }
+  .btn-open-modal:disabled {
+    background: #b8c2bd;
+    box-shadow: none;
+    cursor: not-allowed;
+  }
+
+  /* 拡大練習モーダル */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 28, 22, 0.65);
+    backdrop-filter: blur(3px);
+    z-index: 100;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .modal-backdrop.is-open {
+    display: flex;
+  }
+  .modal-card {
+    background: #ffffff;
+    border-radius: 20px;
+    width: 100%;
+    max-width: 760px;
+    max-height: 94vh;
+    padding: 16px 20px;
+    box-shadow: 0 14px 40px rgba(0,0,0,0.28);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 2px solid #e7efeb;
+    padding-bottom: 8px;
+  }
+  .modal-title {
+    font-size: 18px;
+    font-weight: 700;
+    margin: 0;
+    color: var(--primary);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .modal-body {
+    display: flex;
+    flex-direction: row;
+    gap: 18px;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  .modal-stage-box {
+    position: relative;
+    width: 310px;
+    height: 310px;
+    background: var(--paper-bg);
+    border: 3px solid var(--grid-border);
+    border-radius: 8px;
+    box-shadow: var(--shadow-sm);
+    flex-shrink: 0;
+  }
+  .modal-controls {
+    flex: 1;
+    min-width: 240px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .step-indicator {
+    background: var(--primary-light);
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--primary);
+    text-align: center;
+  }
+
+  /* 確認ダイアログ（alert/confirm不使用） */
+  .confirm-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 28, 22, 0.55);
+    z-index: 200;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .confirm-overlay.is-open {
+    display: flex;
+  }
+  .confirm-box {
+    background: #fff;
+    border-radius: 16px;
+    padding: 20px;
+    max-width: 360px;
+    width: 100%;
+    text-align: center;
+    box-shadow: var(--shadow-md);
+  }
+  .confirm-box p {
+    font-size: 15px;
+    font-weight: 700;
+    margin: 0 0 16px 0;
+    line-height: 1.5;
+  }
+
+  /* 縦画面・狭い画面対応 */
+  @media (max-width: 760px) {
+    .app-container {
+      flex-direction: column;
+      padding: 6px;
+      gap: 6px;
+    }
+    .control-sidebar {
+      width: 100%;
+      max-width: 100%;
+      height: auto;
+      max-height: 38vh;
+      padding: 8px 10px;
+    }
+    .modal-stage-box {
+      width: 250px;
+      height: 250px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="app-container" id="appRoot">
+  <!-- 左側：原稿用紙（4列×9行 縦書きグリッド） -->
+  <main class="sheet-viewport" id="sheetViewport">
+    <div class="paper-sheet" id="paperSheet">
+      <div class="writing-grid" id="writingGrid" aria-label="書き方作品展 お手本練習シート（縦書き4列9行）"></div>
+    </div>
+  </main>
+
+  <!-- 右側：UD操作コントロールパネル -->
+  <aside class="control-sidebar" aria-label="練習ツールとガイド設定">
+    <div class="app-header">
+      <h1 class="app-title">
+        <span>✏️ 書き方なぞり練習</span>
+      </h1>
+      <span class="badge-ud">UD対応</span>
+    </div>
+
+    <!-- 現在選択中のマス＆拡大ボタン -->
+    <div class="active-cell-bar">
+      <div class="active-char-preview" id="activeCharPreview">ま</div>
+      <div class="active-char-info">
+        <strong id="activeCellPos">1列目・2行目（3画）</strong>
+        <span>マスをタップして選択・拡大</span>
+      </div>
+      <button type="button" class="btn-open-modal" id="btnOpenZoomModal" title="選択した文字を大きくして練習">
+        🔍 大きく練習
+      </button>
+    </div>
+
+    <!-- 1. ペン・消しゴム・戻す -->
+    <section class="panel-section">
+      <div class="section-title">
+        <span>🖊️ かく道具</span>
+      </div>
+      <div class="btn-grid-2" style="margin-bottom: 6px;">
+        <button type="button" class="tool-btn active" id="btnToolPen">
+          <span>✏️ えんぴつ</span>
+        </button>
+        <button type="button" class="tool-btn" id="btnToolEraser">
+          <span>🧽 けしゴム</span>
+        </button>
+      </div>
+      <div class="btn-grid-3">
+        <button type="button" class="tool-btn size-btn" data-size="2.5">
+          <span class="pen-dot" style="width:6px;height:6px;"></span> ほそい
+        </button>
+        <button type="button" class="tool-btn size-btn active" data-size="4.5">
+          <span class="pen-dot" style="width:10px;height:10px;"></span> ふつう
+        </button>
+        <button type="button" class="tool-btn size-btn" data-size="7.5">
+          <span class="pen-dot" style="width:15px;height:15px;"></span> ふとい
+        </button>
+      </div>
+    </section>
+
+    <!-- 2. 書き順ガイド・補助線表示設定 -->
+    <section class="panel-section">
+      <div class="section-title">
+        <span>👁️ お手本・書き順ガイド</span>
+      </div>
+      <div class="btn-grid-2" style="margin-bottom: 6px;">
+        <button type="button" class="tool-btn active" id="btnToggleColorMode">
+          <span>🌈 書き順色分け</span>
+        </button>
+        <button type="button" class="tool-btn active" id="btnToggleNumbers">
+          <span>🔢 番号・始点</span>
+        </button>
+      </div>
+      <div class="btn-grid-2">
+        <button type="button" class="tool-btn active" id="btnToggleCrosshair">
+          <span>➕ 4分割補助線</span>
+        </button>
+        <button type="button" class="tool-btn active" id="btnToggleZoomBtns">
+          <span>🔍 マス拡大ボタン</span>
+        </button>
+      </div>
+      <div class="slider-row">
+        <span style="font-size:12px;font-weight:700;">お手本のこさ</span>
+        <input type="range" id="guideOpacitySlider" min="15" max="100" value="75">
+        <span class="slider-val" id="guideOpacityVal">75%</span>
+      </div>
+      <!-- 書き順の色分け凡例 -->
+      <div class="stroke-legend" aria-label="書き順の色分け見本">
+        <span class="legend-chip" style="background:#e03131;">1画目</span>
+        <span class="legend-chip" style="background:#1971c2;">2画目</span>
+        <span class="legend-chip" style="background:#2b8a3e;">3画目</span>
+        <span class="legend-chip" style="background:#862e9c;">4画目</span>
+        <span class="legend-chip" style="background:#d9480f;">5画〜</span>
+      </div>
+    </section>
+
+    <!-- 3. やり直し・クリア操作 -->
+    <section class="panel-section">
+      <div class="section-title">
+        <span>🔄 やりなおし・消去</span>
+      </div>
+      <div class="btn-grid-2" style="margin-bottom: 6px;">
+        <button type="button" class="tool-btn" id="btnUndo">
+          <span>↩️ 1画もどす</span>
+        </button>
+        <button type="button" class="tool-btn" id="btnClearCell">
+          <span>🗑️ このマス消す</span>
+        </button>
+      </div>
+      <button type="button" class="tool-btn danger" id="btnClearAll" style="width:100%;">
+        <span>⚠️ すべてのマスを消す</span>
+      </button>
+    </section>
+  </aside>
+</div>
+
+<!-- 1文字拡大なぞり練習モーダル -->
+<div class="modal-backdrop" id="zoomModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="modalCharTitle">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h2 class="modal-title" id="modalCharTitle">🔍 1文字 拡大なぞり練習：「ま」</h2>
+      <button type="button" class="tool-btn" id="btnCloseZoomModal" style="min-height:36px;padding:0 14px;">
+        ✕ とじる
+      </button>
+    </div>
+
+    <div class="modal-body">
+      <div class="modal-stage-box" id="modalStageBox">
+        <div class="cell-crosshair"></div>
+        <svg class="guide-layer" id="modalGuideSvg" viewBox="0 0 100 100"></svg>
+        <canvas class="draw-canvas" id="modalDrawCanvas"></canvas>
+      </div>
+
+      <div class="modal-controls">
+        <div class="step-indicator" id="modalStepIndicator">
+          全部で 3 画（すべての画を表示中）
+        </div>
+
+        <div class="btn-grid-2">
+          <button type="button" class="tool-btn active" id="btnModalAllStrokes">
+            <span>👀 ぜんぶ表示</span>
+          </button>
+          <button type="button" class="tool-btn" id="btnModalAnimate">
+            <span>▶️ 書き順アニメ</span>
+          </button>
+        </div>
+
+        <div class="btn-grid-2">
+          <button type="button" class="tool-btn" id="btnModalPrevStroke">
+            <span>◀ 前の画</span>
+          </button>
+          <button type="button" class="tool-btn" id="btnModalNextStroke">
+            <span>次の画 ▶</span>
+          </button>
+        </div>
+
+        <div class="btn-grid-2">
+          <button type="button" class="tool-btn" id="btnModalUndo">
+            <span>↩️ 1画もどす</span>
+          </button>
+          <button type="button" class="tool-btn danger" id="btnModalClear">
+            <span>🗑️ 練習を消す</span>
+          </button>
+        </div>
+
+        <div style="font-size:12px;color:var(--text-muted);line-height:1.4;background:#f4f7f5;padding:8px 10px;border-radius:8px;">
+          💡 <strong>ポイント：</strong> 中心の点線（4分割線）のどこを通るかを見ながら、丸い始点（●）から番号順になぞりましょう。
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 全体クリア確認用カスタムモーダル（confirm()の代替） -->
+<div class="confirm-overlay" id="confirmOverlay" role="dialog" aria-modal="true">
+  <div class="confirm-box">
+    <p id="confirmMessage">すべてのマスに書いた線を消してもよろしいですか？</p>
+    <div class="btn-grid-2">
+      <button type="button" class="tool-btn" id="btnConfirmCancel">やめる</button>
+      <button type="button" class="tool-btn danger" id="btnConfirmOk">すべて消す</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/**
+ * 書き方作品展 お手本なぞり練習アプリケーション
+ * 4列×9行（計36マス、文字32マス・空白4マス）の縦書き配置と筆順ベクトルデータ
+ */
+(function () {
+  'use strict';
+
+  // =========================================================================
+  // 1. 添付画像の文字配列定義（右から1列目〜4列目、各列 上から1行目〜9行目）
+  // =========================================================================
+  const COLUMNS_DATA = [
+    // 1列目（右端）
+    ["", "ま", "ず", "", "ク", "ラ", "ス", "の", "中"],
+    // 2列目
+    ["で", "", "話", "し", "合", "う", "こ", "と", "を"],
+    // 3列目
+    ["き", "め", "て", "", "考", "え", "を", "出", "し"],
+    // 4列目（左端）
+    ["合", "う", "こ", "と", "に", "し", "ま", "し", "た"]
+  ];
+
+  // UD視認性の高い書き順カラーパレット（1画目〜8画目以降）
+  const STROKE_COLORS = [
+    "#e03131", // 1画目：赤
+    "#1971c2", // 2画目：青
+    "#2b8a3e", // 3画目：緑
+    "#862e9c", // 4画目：紫
+    "#d9480f", // 5画目：橙
+    "#0b7285", // 6画目：青緑
+    "#a61e4d", // 7画目：えんじ
+    "#5c940d", // 8画目：黄緑
+    "#364fc7", // 9画目：藍
+    "#862e08"  // 10画目以降：茶
+  ];
+
+  // =========================================================================
+  // 2. 全使用文字の筆順ストロークデータ（0〜100の正規化座標・4分割基準）
+  //    中心は (50, 50)。教科書体の重心・はらい・とめ・結びを忠実に設計
+  // =========================================================================
+  const STROKE_DB = {
+    "ま": {
+      strokes: [
+        { d: "M 25 30 Q 50 28 76 26", start: [25, 30], numPos: [18, 25] },
+        { d: "M 28 49 Q 50 47 73 45", start: [28, 49], numPos: [20, 46] },
+        { d: "M 51 15 L 51 73 C 51 84 42 87 33 84 C 25 81 26 70 37 69 C 50 68 68 74 79 83", start: [51, 15], numPos: [56, 16] }
+      ]
+    },
+    "ず": {
+      strokes: [
+        { d: "M 20 33 Q 50 30 80 28", start: [20, 33], numPos: [15, 27] },
+        { d: "M 52 15 L 52 54 C 52 63 43 66 37 61 C 32 56 35 46 43 45 C 51 44 56 52 55 64 C 54 75 45 84 32 89", start: [52, 15], numPos: [56, 16] },
+        { d: "M 72 17 L 76 25", start: [72, 17], numPos: [72, 12] },
+        { d: "M 80 14 L 84 22", start: [80, 14], numPos: [84, 12] }
+      ]
+    },
+    "ク": {
+      strokes: [
+        { d: "M 45 18 Q 37 36 22 50", start: [45, 18], numPos: [37, 17] },
+        { d: "M 43 27 L 73 27 C 68 54 52 75 26 87", start: [43, 27], numPos: [76, 23] }
+      ]
+    },
+    "ラ": {
+      strokes: [
+        { d: "M 30 23 L 70 23", start: [30, 23], numPos: [23, 21] },
+        { d: "M 22 43 L 77 43 C 71 65 56 80 31 88", start: [22, 43], numPos: [16, 40] }
+      ]
+    },
+    "ス": {
+      strokes: [
+        { d: "M 26 26 L 72 26 C 63 48 44 70 20 84", start: [26, 26], numPos: [20, 23] },
+        { d: "M 54 55 Q 69 68 82 83", start: [54, 55], numPos: [62, 51] }
+      ]
+    },
+    "の": {
+      strokes: [
+        { d: "M 52 25 C 50 48 40 71 28 74 C 19 76 17 61 23 45 C 31 27 52 20 69 27 C 84 34 86 56 76 72 C 69 82 58 86 48 88", start: [52, 25], numPos: [47, 18] }
+      ]
+    },
+    "中": {
+      strokes: [
+        { d: "M 22 32 L 26 65", start: [22, 32], numPos: [16, 30] },
+        { d: "M 23 33 L 78 31 L 74 62", start: [23, 33], numPos: [79, 27] },
+        { d: "M 26 62 L 74 60", start: [26, 62], numPos: [19, 64] },
+        { d: "M 50 13 L 50 90", start: [50, 13], numPos: [55, 14] }
+      ]
+    },
+    "で": {
+      strokes: [
+        { d: "M 20 31 C 38 28 60 25 76 24 C 58 34 45 49 45 64 C 45 77 56 84 73 84", start: [20, 31], numPos: [15, 27] },
+        { d: "M 70 36 L 74 44", start: [70, 36], numPos: [68, 32] },
+        { d: "M 78 33 L 82 41", start: [78, 33], numPos: [83, 31] }
+      ]
+    },
+    "話": {
+      strokes: [
+        // ごんべん（1〜7画）
+        { d: "M 24 18 L 34 25", start: [24, 18], numPos: [19, 15] },
+        { d: "M 14 33 L 41 31", start: [14, 33], numPos: [11, 29] },
+        { d: "M 18 45 L 37 44", start: [18, 45], numPos: [12, 44] },
+        { d: "M 18 56 L 37 55", start: [18, 56], numPos: [12, 56] },
+        { d: "M 18 68 L 20 86", start: [18, 68], numPos: [13, 68] },
+        { d: "M 19 69 L 37 68 L 35 83", start: [19, 69], numPos: [38, 64] },
+        { d: "M 20 84 L 36 83", start: [20, 84], numPos: [14, 86] },
+        // 舌（8〜13画）
+        { d: "M 80 18 Q 64 23 48 26", start: [80, 18], numPos: [82, 14] },
+        { d: "M 45 42 L 88 40", start: [45, 42], numPos: [44, 37] },
+        { d: "M 66 23 L 66 61", start: [66, 23], numPos: [71, 25] },
+        { d: "M 50 61 L 52 86", start: [50, 61], numPos: [45, 60] },
+        { d: "M 51 62 L 82 60 L 80 83", start: [51, 62], numPos: [84, 57] },
+        { d: "M 52 84 L 81 83", start: [52, 84], numPos: [46, 87] }
+      ]
+    },
+    "し": {
+      strokes: [
+        { d: "M 36 18 L 35 63 C 35 79 44 85 59 83 C 70 81 79 73 84 63", start: [36, 18], numPos: [30, 17] }
+      ]
+    },
+    "合": {
+      strokes: [
+        { d: "M 50 14 C 41 28 28 41 14 50", start: [50, 14], numPos: [44, 13] },
+        { d: "M 50 16 C 60 29 73 41 87 49", start: [50, 16], numPos: [58, 15] },
+        { d: "M 31 46 L 69 46", start: [31, 46], numPos: [25, 45] },
+        { d: "M 29 61 L 32 87", start: [29, 61], numPos: [23, 60] },
+        { d: "M 30 62 L 70 61 L 67 84", start: [30, 62], numPos: [73, 58] },
+        { d: "M 32 85 L 68 84", start: [32, 85], numPos: [25, 87] }
+      ]
+    },
+    "う": {
+      strokes: [
+        { d: "M 42 17 Q 52 22 61 27", start: [42, 17], numPos: [36, 16] },
+        { d: "M 31 43 C 46 37 64 38 69 49 C 74 61 62 78 39 87", start: [31, 43], numPos: [24, 41] }
+      ]
+    },
+    "こ": {
+      strokes: [
+        { d: "M 31 28 C 46 27 61 28 71 32", start: [31, 28], numPos: [24, 26] },
+        { d: "M 27 65 C 33 75 51 77 75 74", start: [27, 65], numPos: [21, 63] }
+      ]
+    },
+    "と": {
+      strokes: [
+        { d: "M 39 18 Q 41 34 45 48", start: [39, 18], numPos: [33, 17] },
+        { d: "M 73 34 C 54 43 35 55 35 68 C 35 79 49 83 76 80", start: [73, 34], numPos: [76, 30] }
+      ]
+    },
+    "を": {
+      strokes: [
+        { d: "M 26 28 Q 47 26 68 24", start: [26, 28], numPos: [20, 25] },
+        { d: "M 48 15 C 44 30 37 42 30 50 C 39 44 51 43 56 49 C 60 54 59 63 58 70", start: [48, 15], numPos: [53, 15] },
+        { d: "M 75 46 C 55 53 36 63 36 74 C 36 83 50 86 76 83", start: [75, 46], numPos: [78, 42] }
+      ]
+    },
+    "き": {
+      strokes: [
+        { d: "M 26 30 Q 49 28 72 25", start: [26, 30], numPos: [20, 27] },
+        { d: "M 24 47 Q 50 45 76 41", start: [24, 47], numPos: [18, 45] },
+        { d: "M 46 15 Q 53 38 61 61 C 53 60 44 60 36 62", start: [46, 15], numPos: [51, 15] },
+        { d: "M 32 71 C 32 82 47 86 71 84", start: [32, 71], numPos: [26, 69] }
+      ]
+    },
+    "め": {
+      strokes: [
+        { d: "M 32 25 C 34 45 39 63 45 76", start: [32, 25], numPos: [26, 23] },
+        { d: "M 63 22 C 59 46 47 69 32 75 C 22 79 19 66 26 52 C 35 36 56 32 71 40 C 84 47 84 68 69 81 C 62 86 55 88 49 89", start: [63, 22], numPos: [68, 20] }
+      ]
+    },
+    "て": {
+      strokes: [
+        { d: "M 21 29 C 41 26 62 24 78 23 C 58 34 45 50 45 65 C 45 78 57 85 75 85", start: [21, 29], numPos: [16, 26] }
+      ]
+    },
+    "考": {
+      strokes: [
+        { d: "M 29 24 L 66 24", start: [29, 24], numPos: [23, 22] },
+        { d: "M 48 12 L 48 37", start: [48, 12], numPos: [53, 13] },
+        { d: "M 16 38 L 84 37", start: [16, 38], numPos: [12, 34] },
+        { d: "M 74 17 C 58 35 37 50 15 60", start: [74, 17], numPos: [78, 15] },
+        { d: "M 74 47 Q 58 53 43 56", start: [74, 47], numPos: [77, 44] },
+        { d: "M 44 50 L 38 64 L 72 64 C 69 78 65 86 59 88 C 55 89 49 87 45 84", start: [44, 50], numPos: [35, 62] }
+      ]
+    },
+    "え": {
+      strokes: [
+        { d: "M 41 17 Q 51 22 60 26", start: [41, 17], numPos: [35, 16] },
+        { d: "M 26 40 L 67 37 C 53 52 38 67 24 81 C 33 70 43 63 49 63 C 54 63 54 71 54 78 C 54 83 61 84 78 82", start: [26, 40], numPos: [20, 38] }
+      ]
+    },
+    "出": {
+      strokes: [
+        { d: "M 50 14 L 50 83", start: [50, 14], numPos: [55, 15] },
+        { d: "M 26 28 L 26 49 L 74 48", start: [26, 28], numPos: [20, 27] },
+        { d: "M 75 26 L 74 52", start: [75, 26], numPos: [79, 25] },
+        { d: "M 22 60 L 22 84 L 78 82", start: [22, 60], numPos: [16, 59] },
+        { d: "M 79 58 L 78 87", start: [79, 58], numPos: [83, 57] }
+      ]
+    },
+    "に": {
+      strokes: [
+        { d: "M 28 22 C 24 43 24 65 28 82", start: [28, 22], numPos: [22, 20] },
+        { d: "M 45 33 C 56 31 67 31 76 33", start: [45, 33], numPos: [41, 29] },
+        { d: "M 43 66 C 50 75 63 77 80 74", start: [43, 66], numPos: [38, 63] }
+      ]
+    },
+    "た": {
+      strokes: [
+        { d: "M 20 31 Q 36 29 52 26", start: [20, 31], numPos: [15, 28] },
+        { d: "M 38 16 C 34 40 28 64 21 84", start: [38, 16], numPos: [43, 16] },
+        { d: "M 52 46 C 62 44 71 44 79 46", start: [52, 46], numPos: [49, 41] },
+        { d: "M 49 71 C 55 80 67 82 82 80", start: [49, 71], numPos: [44, 68] }
+      ]
+    }
+  };
+
+  // =========================================================================
+  // 3. アプリ状態管理
+  // =========================================================================
+  const state = {
+    tool: 'pen',           // 'pen' | 'eraser'
+    penSize: 4.5,          // 2.5 | 4.5 | 7.5
+    colorMode: true,       // 書き順色分けON/OFF
+    showNumbers: true,     // 書き順番号＆始点マーカーON/OFF
+    showCrosshair: true,   // 4分割補助線ON/OFF
+    showZoomBtns: true,    // 各マス拡大ボタンON/OFF
+    guideOpacity: 0.75,    // お手本の濃さ (0.15〜1.0)
+    selectedCol: 0,        // 現在選択中の列 (0〜3: 右から1〜4列目)
+    selectedRow: 1,        // 現在選択中の行 (0〜8: 上から1〜9行目)
+    // 各マスの描画ストローク履歴: cellStrokes["col-row"] = [ { tool, size, points: [{x,y}...] }, ... ]
+    cellStrokes: {},
+    // モーダル用の状態
+    modalOpen: false,
+    modalStrokes: [],      // モーダル内で描いたストローク（正規化座標 0..100）
+    modalVisibleStep: -1,  // -1: 全画表示, 1..N: 指定画まで表示
+    modalAnimTimer: null
+  };
+
+  // DOM要素参照
+  const writingGridEl = document.getElementById('writingGrid');
+  const paperSheetEl = document.getElementById('paperSheet');
+  const sheetViewportEl = document.getElementById('sheetViewport');
+  const activeCharPreviewEl = document.getElementById('activeCharPreview');
+  const activeCellPosEl = document.getElementById('activeCellPos');
+  const btnOpenZoomModal = document.getElementById('btnOpenZoomModal');
+
+  // マス要素キャッシュ
+  const cellRefs = {}; // key: "col-row" -> { cellEl, guideSvg, canvas, ctx }
+
+  // =========================================================================
+  // 4. 4列×9行の縦書きグリッド構築（右から1列目〜左へ4列目）
+  // =========================================================================
+  function buildWritingGrid() {
+    writingGridEl.innerHTML = '';
+
+    // CSS Gridは左から右へ配置されるため、視覚的に右端を1列目にするには
+    // DOM順を「4列目(col=3), 3列目(col=2), 2列目(col=1), 1列目(col=0)」の順で各行並べる
+    for (let row = 0; row < 9; row++) {
+      for (let visualCol = 0; visualCol < 4; visualCol++) {
+        const logicalCol = 3 - visualCol; // 右端が0（1列目）、左端が3（4列目）
+        const char = COLUMNS_DATA[logicalCol][row];
+        const key = `${logicalCol}-${row}`;
+
+        state.cellStrokes[key] = [];
+
+        const cellEl = document.createElement('div');
+        cellEl.className = 'grid-cell' + (char === '' ? ' is-blank' : '');
+        cellEl.dataset.col = logicalCol;
+        cellEl.dataset.row = row;
+        cellEl.dataset.char = char;
+
+        // 1行目には列番号の小さな見出しを表示
+        if (row === 0) {
+          const badge = document.createElement('span');
+          badge.className = 'col-header-badge';
+          badge.textContent = `${logicalCol + 1}列目`;
+          cellEl.appendChild(badge);
+        }
+
+        // 4分割補助線
+        const crosshair = document.createElement('div');
+        crosshair.className = 'cell-crosshair';
+        cellEl.appendChild(crosshair);
+
+        // 下層：お手本・書き順SVGガイド
+        const guideSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        guideSvg.setAttribute('class', 'guide-layer');
+        guideSvg.setAttribute('viewBox', '0 0 100 100');
+        cellEl.appendChild(guideSvg);
+
+        // 上層：手書き描画Canvas
+        const canvas = document.createElement('canvas');
+        canvas.className = 'draw-canvas';
+        cellEl.appendChild(canvas);
+
+        // 文字があるマスには右上「拡大」ボタンを配置
+        if (char !== '') {
+          const zoomBtn = document.createElement('button');
+          zoomBtn.type = 'button';
+          zoomBtn.className = 'zoom-btn';
+          zoomBtn.title = `「${char}」を大きく練習する`;
+          zoomBtn.textContent = '🔍';
+          zoomBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            selectCell(logicalCol, row);
+            openZoomModal();
+          });
+          cellEl.appendChild(zoomBtn);
+        }
+
+        const ctx = canvas.getContext('2d');
+        cellRefs[key] = { cellEl, guideSvg, canvas, ctx, char };
+
+        // お手本SVGを描画
+        renderGuideSvg(guideSvg, char, {
+          colorMode: state.colorMode,
+          showNumbers: state.showNumbers,
+          opacity: state.guideOpacity,
+          isLarge: false
+        });
+
+        // Canvasポインター描画イベント登録
+        attachCanvasDrawing(logicalCol, row, canvas);
+
+        writingGridEl.appendChild(cellEl);
+      }
+    }
+
+    selectCell(0, 1); // 初期選択：1列目・2行目「ま」
+  }
+
+  // =========================================================================
+  // 5. お手本SVGレンダリング（書き順色分け・始点ドット・画数番号）
+  // =========================================================================
+  function renderGuideSvg(svgEl, char, options) {
+    svgEl.innerHTML = '';
+    if (!char || !STROKE_DB[char]) return;
+
+    const { colorMode, showNumbers, opacity, isLarge, maxStep = -1 } = options;
+    const data = STROKE_DB[char];
+
+    // グループ全体に透明度を適用
+    const gRoot = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    gRoot.setAttribute('opacity', String(opacity));
+    svgEl.appendChild(gRoot);
+
+    const strokeWidth = isLarge ? 5.2 : 6.0;
+    const dotRadius = isLarge ? 3.0 : 3.4;
+    const fontSize = isLarge ? 6.8 : 7.8;
+
+    data.strokes.forEach((st, idx) => {
+      const strokeNum = idx + 1;
+      if (maxStep > 0 && strokeNum > maxStep) return;
+
+      const color = colorMode
+        ? STROKE_COLORS[idx % STROKE_COLORS.length]
+        : '#3c4a43';
+
+      // 現在アニメーション/ステップ注目中の画かどうか
+      const isFocusedStep = (maxStep > 0 && strokeNum === maxStep);
+
+      // 筆順パス（とめ・はね・はらいが滑らかに見える丸端線）
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', st.d);
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', color);
+      path.setAttribute('stroke-width', isFocusedStep ? strokeWidth + 1.4 : strokeWidth);
+      path.setAttribute('stroke-linecap', 'round');
+      path.setAttribute('stroke-linejoin', 'round');
+      gRoot.appendChild(path);
+
+      // 始点マーカーと画数番号
+      if (showNumbers || isFocusedStep) {
+        // 始点ドット（●）
+        const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        dot.setAttribute('cx', st.start[0]);
+        dot.setAttribute('cy', st.start[1]);
+        dot.setAttribute('r', isFocusedStep ? dotRadius + 1.2 : dotRadius);
+        dot.setAttribute('fill', color);
+        dot.setAttribute('stroke', '#ffffff');
+        dot.setAttribute('stroke-width', '1.1');
+        gRoot.appendChild(dot);
+
+        // 画数番号（1, 2, 3...）白フチ付きで視認性確保
+        const numX = st.numPos ? st.numPos[0] : st.start[0] - 5;
+        const numY = st.numPos ? st.numPos[1] : st.start[1] - 3;
+
+        const textBg = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        textBg.setAttribute('x', numX);
+        textBg.setAttribute('y', numY);
+        textBg.setAttribute('font-size', fontSize);
+        textBg.setAttribute('font-weight', '700');
+        textBg.setAttribute('font-family', 'sans-serif');
+        textBg.setAttribute('text-anchor', 'middle');
+        textBg.setAttribute('dominant-baseline', 'central');
+        textBg.setAttribute('stroke', '#ffffff');
+        textBg.setAttribute('stroke-width', '2.6');
+        textBg.setAttribute('stroke-linejoin', 'round');
+        textBg.textContent = String(strokeNum);
+        gRoot.appendChild(textBg);
+
+        const textFg = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        textFg.setAttribute('x', numX);
+        textFg.setAttribute('y', numY);
+        textFg.setAttribute('font-size', fontSize);
+        textFg.setAttribute('font-weight', '700');
+        textFg.setAttribute('font-family', 'sans-serif');
+        textFg.setAttribute('text-anchor', 'middle');
+        textFg.setAttribute('dominant-baseline', 'central');
+        textFg.setAttribute('fill', color);
+        textFg.textContent = String(strokeNum);
+        gRoot.appendChild(textFg);
+      }
+    });
+  }
+
+  function refreshAllGuides() {
+    Object.values(cellRefs).forEach(ref => {
+      renderGuideSvg(ref.guideSvg, ref.char, {
+        colorMode: state.colorMode,
+        showNumbers: state.showNumbers,
+        opacity: state.guideOpacity,
+        isLarge: false
+      });
+    });
+    if (state.modalOpen) {
+      refreshModalGuide();
+    }
+  }
+
+  // =========================================================================
+  // 6. マス目のサイズ自動最適化（9行×4列をスクロールなしで1画面に収める）
+  // =========================================================================
+  function fitGridToViewport() {
+    const rect = sheetViewportEl.getBoundingClientRect();
+    // 余白とパディングを引いた利用可能領域
+    const availW = rect.width - 32;
+    const availH = rect.height - 40;
+
+    // 4列 × 9行 が収まる最大正方形サイズを算出
+    const maxCellW = Math.floor(availW / 4);
+    const maxCellH = Math.floor(availH / 9);
+    const cellSize = Math.max(36, Math.min(maxCellW, maxCellH, 92));
+
+    document.documentElement.style.setProperty('--cell-size', `${cellSize}px`);
+
+    // 全Canvasの物理解像度を更新し、既存の描画を再レンダリング
+    const dpr = window.devicePixelRatio || 1;
+    Object.entries(cellRefs).forEach(([key, ref]) => {
+      ref.canvas.width = Math.round(cellSize * dpr);
+      ref.canvas.height = Math.round(cellSize * dpr);
+      redrawCellCanvas(key);
+    });
+  }
+
+  // =========================================================================
+  // 7. インタラクティブCanvas描画（正規化座標 0..100 で保存しリサイズ耐性を確保）
+  // =========================================================================
+  function attachCanvasDrawing(col, row, canvas) {
+    const key = `${col}-${row}`;
+    let isDrawing = false;
+    let currentStroke = null;
+
+    function getNormPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      const x = ((e.clientX - rect.left) / rect.width) * 100;
+      const y = ((e.clientY - rect.top) / rect.height) * 100;
+      return {
+        x: Math.max(0, Math.min(100, x)),
+        y: Math.max(0, Math.min(100, y))
+      };
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      e.preventDefault();
+      canvas.setPointerCapture(e.pointerId);
+
+      selectCell(col, row);
+      isDrawing = true;
+
+      const pt = getNormPos(e);
+      currentStroke = {
+        tool: state.tool,
+        size: state.tool === 'eraser' ? state.penSize * 2.4 : state.penSize,
+        points: [pt]
+      };
+      state.cellStrokes[key].push(currentStroke);
+      redrawCellCanvas(key);
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!isDrawing || !currentStroke) return;
+      e.preventDefault();
+      const pt = getNormPos(e);
+      currentStroke.points.push(pt);
+      redrawCellCanvas(key);
+    });
+
+    const endStroke = (e) => {
+      if (!isDrawing) return;
+      isDrawing = false;
+      currentStroke = null;
+      if (canvas.hasPointerCapture(e.pointerId)) {
+        canvas.releasePointerCapture(e.pointerId);
+      }
+    };
+
+    canvas.addEventListener('pointerup', endStroke);
+    canvas.addEventListener('pointercancel', endStroke);
+  }
+
+  function renderStrokesOnCanvas(canvas, ctx, strokes) {
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    if (!strokes || strokes.length === 0) return;
+
+    const scale = w / 100;
+
+    strokes.forEach(st => {
+      if (!st.points || st.points.length === 0) return;
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = st.size * scale;
+
+      if (st.tool === 'eraser') {
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.strokeStyle = 'rgba(0,0,0,1)';
+      } else {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = '#18221e'; // 濃い鉛筆・墨色
+      }
+
+      ctx.beginPath();
+      const p0 = st.points[0];
+      ctx.moveTo(p0.x * scale, p0.y * scale);
+
+      if (st.points.length === 1) {
+        ctx.lineTo(p0.x * scale + 0.1, p0.y * scale + 0.1);
+      } else {
+        for (let i = 1; i < st.points.length; i++) {
+          const p = st.points[i];
+          ctx.lineTo(p.x * scale, p.y * scale);
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
+    });
+  }
+
+  function redrawCellCanvas(key) {
+    const ref = cellRefs[key];
+    if (!ref) return;
+    renderStrokesOnCanvas(ref.canvas, ref.ctx, state.cellStrokes[key]);
+  }
+
+  // =========================================================================
+  // 8. マス選択とツール操作
+  // =========================================================================
+  function selectCell(col, row) {
+    const prevKey = `${state.selectedCol}-${state.selectedRow}`;
+    if (cellRefs[prevKey]) {
+      cellRefs[prevKey].cellEl.classList.remove('is-active-cell');
+    }
+
+    state.selectedCol = col;
+    state.selectedRow = row;
+
+    const nextKey = `${col}-${row}`;
+    if (cellRefs[nextKey]) {
+      cellRefs[nextKey].cellEl.classList.add('is-active-cell');
+    }
+
+    const char = COLUMNS_DATA[col][row];
+    if (char && STROKE_DB[char]) {
+      const count = STROKE_DB[char].strokes.length;
+      activeCharPreviewEl.textContent = char;
+      activeCellPosEl.textContent = `${col + 1}列目・${row + 1}行目（${count}画）`;
+      btnOpenZoomModal.disabled = false;
+    } else {
+      activeCharPreviewEl.textContent = '空';
+      activeCellPosEl.textContent = `${col + 1}列目・${row + 1}行目（空白マス）`;
+      btnOpenZoomModal.disabled = true;
+    }
+  }
+
+  // ツール切替（えんぴつ / けしゴム）
+  const btnToolPen = document.getElementById('btnToolPen');
+  const btnToolEraser = document.getElementById('btnToolEraser');
+
+  btnToolPen.addEventListener('click', () => {
+    state.tool = 'pen';
+    btnToolPen.classList.add('active');
+    btnToolEraser.classList.remove('active');
+  });
+
+  btnToolEraser.addEventListener('click', () => {
+    state.tool = 'eraser';
+    btnToolEraser.classList.add('active');
+    btnToolPen.classList.remove('active');
+  });
+
+  // ペンの太さ切替
+  document.querySelectorAll('.size-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.size-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.penSize = parseFloat(btn.dataset.size);
+      // 太さを選んだら自動でえんぴつモードに戻す
+      state.tool = 'pen';
+      btnToolPen.classList.add('active');
+      btnToolEraser.classList.remove('active');
+    });
+  });
+
+  // ガイド表示トグル群
+  const btnToggleColorMode = document.getElementById('btnToggleColorMode');
+  btnToggleColorMode.addEventListener('click', () => {
+    state.colorMode = !state.colorMode;
+    btnToggleColorMode.classList.toggle('active', state.colorMode);
+    refreshAllGuides();
+  });
+
+  const btnToggleNumbers = document.getElementById('btnToggleNumbers');
+  btnToggleNumbers.addEventListener('click', () => {
+    state.showNumbers = !state.showNumbers;
+    btnToggleNumbers.classList.toggle('active', state.showNumbers);
+    refreshAllGuides();
+  });
+
+  const btnToggleCrosshair = document.getElementById('btnToggleCrosshair');
+  btnToggleCrosshair.addEventListener('click', () => {
+    state.showCrosshair = !state.showCrosshair;
+    btnToggleCrosshair.classList.toggle('active', state.showCrosshair);
+    document.body.classList.toggle('hide-crosshair', !state.showCrosshair);
+  });
+
+  const btnToggleZoomBtns = document.getElementById('btnToggleZoomBtns');
+  btnToggleZoomBtns.addEventListener('click', () => {
+    state.showZoomBtns = !state.showZoomBtns;
+    btnToggleZoomBtns.classList.toggle('active', state.showZoomBtns);
+    document.body.classList.toggle('hide-zoom-btns', !state.showZoomBtns);
+  });
+
+  // お手本の濃さスライダー
+  const guideOpacitySlider = document.getElementById('guideOpacitySlider');
+  const guideOpacityVal = document.getElementById('guideOpacityVal');
+  guideOpacitySlider.addEventListener('input', () => {
+    const val = parseInt(guideOpacitySlider.value, 10);
+    state.guideOpacity = val / 100;
+    guideOpacityVal.textContent = `${val}%`;
+    refreshAllGuides();
+  });
+
+  // 1画戻す（選択中のマス）
+  document.getElementById('btnUndo').addEventListener('click', () => {
+    const key = `${state.selectedCol}-${state.selectedRow}`;
+    if (state.cellStrokes[key] && state.cellStrokes[key].length > 0) {
+      state.cellStrokes[key].pop();
+      redrawCellCanvas(key);
+    }
+  });
+
+  // このマス消す（選択中のマス）
+  document.getElementById('btnClearCell').addEventListener('click', () => {
+    const key = `${state.selectedCol}-${state.selectedRow}`;
+    state.cellStrokes[key] = [];
+    redrawCellCanvas(key);
+  });
+
+  // すべてのマスを消す（カスタム確認ダイアログ）
+  const confirmOverlay = document.getElementById('confirmOverlay');
+  document.getElementById('btnClearAll').addEventListener('click', () => {
+    confirmOverlay.classList.add('is-open');
+  });
+  document.getElementById('btnConfirmCancel').addEventListener('click', () => {
+    confirmOverlay.classList.remove('is-open');
+  });
+  document.getElementById('btnConfirmOk').addEventListener('click', () => {
+    Object.keys(state.cellStrokes).forEach(key => {
+      state.cellStrokes[key] = [];
+      redrawCellCanvas(key);
+    });
+    confirmOverlay.classList.remove('is-open');
+  });
+
+  // =========================================================================
+  // 9. 1文字拡大なぞり練習モーダル（アニメーション再生＆1画ずつ練習）
+  // =========================================================================
+  const zoomModalBackdrop = document.getElementById('zoomModalBackdrop');
+  const modalCharTitle = document.getElementById('modalCharTitle');
+  const modalGuideSvg = document.getElementById('modalGuideSvg');
+  const modalDrawCanvas = document.getElementById('modalDrawCanvas');
+  const modalCtx = modalDrawCanvas.getContext('2d');
+  const modalStepIndicator = document.getElementById('modalStepIndicator');
+  const modalStageBox = document.getElementById('modalStageBox');
+
+  function getSelectedChar() {
+    return COLUMNS_DATA[state.selectedCol][state.selectedRow];
+  }
+
+  function openZoomModal() {
+    const char = getSelectedChar();
+    if (!char || !STROKE_DB[char]) return;
+
+    state.modalOpen = true;
+    state.modalStrokes = [];
+    state.modalVisibleStep = -1;
+    stopModalAnimation();
+
+    modalCharTitle.textContent = `🔍 1文字 拡大なぞり練習：「${char}」`;
+    zoomModalBackdrop.classList.add('is-open');
+
+    // モーダルCanvasの解像度設定
+    const dpr = window.devicePixelRatio || 1;
+    const rect = modalStageBox.getBoundingClientRect();
+    modalDrawCanvas.width = Math.round(rect.width * dpr);
+    modalDrawCanvas.height = Math.round(rect.height * dpr);
+    modalCtx.clearRect(0, 0, modalDrawCanvas.width, modalDrawCanvas.height);
+
+    refreshModalGuide();
+  }
+
+  function closeZoomModal() {
+    state.modalOpen = false;
+    stopModalAnimation();
+    zoomModalBackdrop.classList.remove('is-open');
+  }
+
+  function stopModalAnimation() {
+    if (state.modalAnimTimer) {
+      clearInterval(state.modalAnimTimer);
+      state.modalAnimTimer = null;
+    }
+  }
+
+  function refreshModalGuide() {
+    const char = getSelectedChar();
+    if (!char || !STROKE_DB[char]) return;
+
+    const total = STROKE_DB[char].strokes.length;
+    renderGuideSvg(modalGuideSvg, char, {
+      colorMode: state.colorMode,
+      showNumbers: true,
+      opacity: Math.max(0.55, state.guideOpacity),
+      isLarge: true,
+      maxStep: state.modalVisibleStep
+    });
+
+    if (state.modalVisibleStep === -1) {
+      modalStepIndicator.textContent = `全部で ${total} 画（すべての画を表示中）`;
+    } else {
+      modalStepIndicator.textContent = `${state.modalVisibleStep} 画目 / 全 ${total} 画 を表示中`;
+    }
+  }
+
+  // モーダル内描画イベント
+  let modalDrawing = false;
+  let modalCurrStroke = null;
+
+  modalDrawCanvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    e.preventDefault();
+    modalDrawCanvas.setPointerCapture(e.pointerId);
+    modalDrawing = true;
+
+    const rect = modalDrawCanvas.getBoundingClientRect();
+    const pt = {
+      x: Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100)),
+      y: Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100))
+    };
+    modalCurrStroke = {
+      tool: state.tool,
+      size: state.tool === 'eraser' ? state.penSize * 2.2 : state.penSize * 1.15,
+      points: [pt]
+    };
+    state.modalStrokes.push(modalCurrStroke);
+    renderStrokesOnCanvas(modalDrawCanvas, modalCtx, state.modalStrokes);
+  });
+
+  modalDrawCanvas.addEventListener('pointermove', (e) => {
+    if (!modalDrawing || !modalCurrStroke) return;
+    e.preventDefault();
+    const rect = modalDrawCanvas.getBoundingClientRect();
+    const pt = {
+      x: Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100)),
+      y: Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100))
+    };
+    modalCurrStroke.points.push(pt);
+    renderStrokesOnCanvas(modalDrawCanvas, modalCtx, state.modalStrokes);
+  });
+
+  const endModalStroke = (e) => {
+    if (!modalDrawing) return;
+    modalDrawing = false;
+    modalCurrStroke = null;
+    if (modalDrawCanvas.hasPointerCapture(e.pointerId)) {
+      modalDrawCanvas.releasePointerCapture(e.pointerId);
+    }
+  };
+  modalDrawCanvas.addEventListener('pointerup', endModalStroke);
+  modalDrawCanvas.addEventListener('pointercancel', endModalStroke);
+
+  // モーダル操作ボタン
+  btnOpenZoomModal.addEventListener('click', openZoomModal);
+  document.getElementById('btnCloseZoomModal').addEventListener('click', closeZoomModal);
+  zoomModalBackdrop.addEventListener('click', (e) => {
+    if (e.target === zoomModalBackdrop) closeZoomModal();
+  });
+
+  document.getElementById('btnModalAllStrokes').addEventListener('click', () => {
+    stopModalAnimation();
+    state.modalVisibleStep = -1;
+    refreshModalGuide();
+  });
+
+  document.getElementById('btnModalPrevStroke').addEventListener('click', () => {
+    stopModalAnimation();
+    const char = getSelectedChar();
+    const total = STROKE_DB[char].strokes.length;
+    if (state.modalVisibleStep === -1) {
+      state.modalVisibleStep = total;
+    } else if (state.modalVisibleStep > 1) {
+      state.modalVisibleStep--;
+    }
+    refreshModalGuide();
+  });
+
+  document.getElementById('btnModalNextStroke').addEventListener('click', () => {
+    stopModalAnimation();
+    const char = getSelectedChar();
+    const total = STROKE_DB[char].strokes.length;
+    if (state.modalVisibleStep === -1) {
+      state.modalVisibleStep = 1;
+    } else if (state.modalVisibleStep < total) {
+      state.modalVisibleStep++;
+    } else {
+      state.modalVisibleStep = -1;
+    }
+    refreshModalGuide();
+  });
+
+  document.getElementById('btnModalAnimate').addEventListener('click', () => {
+    stopModalAnimation();
+    const char = getSelectedChar();
+    const total = STROKE_DB[char].strokes.length;
+    let step = 1;
+    state.modalVisibleStep = step;
+    refreshModalGuide();
+
+    state.modalAnimTimer = setInterval(() => {
+      step++;
+      if (step <= total) {
+        state.modalVisibleStep = step;
+        refreshModalGuide();
+      } else {
+        stopModalAnimation();
+        state.modalVisibleStep = -1;
+        refreshModalGuide();
+      }
+    }, 750);
+  });
+
+  document.getElementById('btnModalUndo').addEventListener('click', () => {
+    if (state.modalStrokes.length > 0) {
+      state.modalStrokes.pop();
+      renderStrokesOnCanvas(modalDrawCanvas, modalCtx, state.modalStrokes);
+    }
+  });
+
+  document.getElementById('btnModalClear').addEventListener('click', () => {
+    state.modalStrokes = [];
+    renderStrokesOnCanvas(modalDrawCanvas, modalCtx, state.modalStrokes);
+  });
+
+  // =========================================================================
+  // 10. 初期化と画面リサイズ追従
+  // =========================================================================
+  buildWritingGrid();
+  fitGridToViewport();
+  window.addEventListener('resize', fitGridToViewport);
+})();
+</script>
+</body>
+</html>
